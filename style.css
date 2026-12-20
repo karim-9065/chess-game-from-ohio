@@ -102,3 +102,53 @@ body.bw{filter:grayscale(1) contrast(1.1)}
 .rbpc{width:64px;height:64px;margin:0 auto 6px;position:relative}
 .rbpc .piece{width:100%;height:100%}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#3a3734;color:var(--ink)}
+
+/* 67 Brainrot number on every square */
+.sq .num67{
+  position:absolute;
+  top:2px;
+  right:4px;
+  font-size:10px;
+  font-weight:800;
+  color:rgba(0,0,0,.22);
+  pointer-events:none;
+  z-index:1;
+}
+.sq.dark .num67{color:rgba(255,255,255,.22)}
+
+/* Frozen King */
+.sq.frozen{
+  box-shadow:inset 0 0 0 200px rgba(80,200,255,.55)!important;
+}
+.sq.frozen::after{
+  content:"❄";
+  position:absolute;
+  top:2px;
+  left:4px;
+  font-size:14px;
+  z-index:5;
+  pointer-events:none;
+}
+
+/* Nuke explosion */
+.sq.fx.nuke::before{
+  inset:-15%;
+  border-radius:50%;
+  background:radial-gradient(circle,#fff 0%,#ffeb3b 25%,#ff5722 55%,#b71c1c 75%,transparent 90%);
+  animation:boom .8s ease-out forwards;
+}
+
+/* 67 Guards badge on the King */
+.pc .guard67{
+  position:absolute;
+  bottom:-2px;
+  left:-4px;
+  font-size:10px;
+  font-weight:800;
+  background:#ff3b30;
+  color:#fff;
+  border-radius:6px;
+  padding:1px 4px;
+  z-index:6;
+  box-shadow:0 1px 4px rgba(0,0,0,.6);
+}

@@ -8,7 +8,7 @@ const DEFAULT = () => ({
   profile:{name:'Player', color:'#81b64c'}, rating:1200, noPowers:false,
   games:0, wins:0, losses:0, draws:0, broke:0,
   ranked:{w:0,l:0,d:0},
-  bots:{levy:{w:0,l:0,d:0}, chat:{w:0,l:0,d:0}, mitten:{w:0,l:0,d:0}, bobby:{w:0,l:0,d:0}, king:{w:0,l:0,d:0}, sukuna:{w:0,l:0,d:0}},
+  bots:{levy:{w:0,l:0,d:0}, chat:{w:0,l:0,d:0}, mitten:{w:0,l:0,d:0}, bobby:{w:0,l:0,d:0}, king:{w:0,l:0,d:0}, sukuna:{w:0,l:0,d:0}, karim:{w:0,l:0,d:0}},
   history:[]
 });
 function loadSave(raw){
@@ -62,7 +62,11 @@ const UPG = {
   domain:{power:'domain', name:'Domain Expansion', desc:'Once per match: the board turns red and four random rival pieces (not kings) vanish. Lasts one move.'},
   rod:{power:'rod', name:'Fishing rod', desc:'Three times per match: reel out one rival piece you pick. Never a queen or king.'},
   swap:{power:'swap', name:'Piece swap', desc:'Once per match: pick one of your pieces and one of theirs (not kings or pawns). They trade sides.'},
-  king:  {type:'K', name:'King+',   desc:'Once per match, if checkmated, teleports to any safe empty square instead.'}
+  king:  {type:'K', name:'King+',   desc:'Once per match, if checkmated, teleports to any safe empty square instead.'},
+  nuke:    {power:'nuke',    name:'Nuke',            desc:'Once per match: vaporize any rival piece (not the King) with a nuclear blast.'},
+  freeze:  {power:'freeze',  name:'Freeze King',     desc:'Once per match: freeze the enemy King for 1 move so it cannot move or escape.'},
+  dice:    {power:'dice',    name:'Dice of Doom',    desc:'Once per match: roll a 1–6 die. That many random rival pieces (not the King) are killed.'},
+  guards67:{type:'K',        name:'67 Brainrot Guards', desc:'From Steal a Brainrot: your King has 67 guards. If checkmated, they instantly kill the checkmating piece (once per match).'}
 };
 const MODES = {
   classic:{name:'Classic', desc:'Full chess. Win a match to earn an upgrade for your next one.'},
@@ -116,7 +120,16 @@ const BOTS = {
         'I told my rook a joke. It went straight to the point.',
         'Why did the knight jump? It saw a fork in the road.',
         'I asked the king for a joke. I said: you are already in check.',
-        'My queen asked for a raise. I said: you already rule the board.']}}
+        'My queen asked for a raise. I said: you already rule the board.']}},
+  karim:{name:'Karim Da Killer', rating:2400, think:1600, noise:0, deep:true, magnus:true, color:'#111827',
+    desc:'Brain of Magnus Carlsen. Can nuke a piece once, freeze your king, roll the Dice of Doom to wipe out your pieces, and his king has 67 Brainrot guards.',
+    lines:{
+      ok:['Calculated to mate in 12.','Magnus brain activated.','67 guards are watching you.','Easy.'],
+      bad:['Blunder detected.','Karim Da Killer does not forgive.','Wait until you see the nuke.'],
+      nuke:['TACTICAL NUKE INBOUND! One piece deleted.'],
+      freeze:['FREEZE! Your king is stuck in ice for 1 move.'],
+      dice:['DICE OF DOOM ROLLED! Say goodbye to your pieces.'],
+      guard67:['67 BRAINROT GUARDS ACTIVATED! That piece is dead.']}}
 };
 function botSVG(k){
   if(k==='levy') return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#f2c500"/><circle cx="14" cy="16" r="2.6" fill="#222"/><circle cx="26" cy="16" r="2.6" fill="#222"/><path d="M11 23 Q20 33 29 23" stroke="#222" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
@@ -124,6 +137,7 @@ function botSVG(k){
   if(k==='king') return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#c9a227"/><path d="M9 28 L8 14 L15 20 L20 10 L25 20 L32 14 L31 28 Z" fill="#fff6d1" stroke="#5a4510" stroke-width="1.2" stroke-linejoin="round"/></svg>';
   if(k==='bobby') return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#3f3f46"/><path d="M8 13 Q20 2 32 13 L32 15 L8 15 Z" fill="#111"/><circle cx="15" cy="21" r="2.2" fill="#fff"/><circle cx="25" cy="21" r="2.2" fill="#fff"/><path d="M14 29 L26 29" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>';
   if(k==='mitten') return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#5b7fa6"/><circle cx="14" cy="16" r="2.6" fill="#15202e"/><circle cx="26" cy="16" r="2.6" fill="#15202e"/><path d="M12 29 Q20 21 28 29" stroke="#15202e" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>';
+  if(k==='karim') return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#111827"/><text x="20" y="25" text-anchor="middle" font-size="14" font-weight="800" fill="#ef4444">67</text><circle cx="20" cy="20" r="18" fill="none" stroke="#ef4444" stroke-width="2"/></svg>';
   return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#9b1c1c"/><path d="M9 29 L15 12 L20 22 L25 12 L31 29 Z" fill="#f2d6a2"/></svg>';
 }
 const inB = (r,c) => r>=0 && r<8 && c>=0 && c<8;
@@ -249,6 +263,10 @@ function legalMoves(b,col){
     const mv={fr:m.r,fc:4,tr:m.r,tc:m.c,castle:m.castle};
     if(!inCheck(applyMove(b,mv),col)) out.push(mv);
   }
+  if(S.freezeTurns && S.freezeTurns[col] > 0){
+    const filtered = out.filter(m => b[m.fr][m.fc] && b[m.fr][m.fc].t !== 'K');
+    return filtered;
+  }
   return out;
 }
 function teleportSquares(b,col){
@@ -299,7 +317,7 @@ const S = {
   over:false, result:null, log:[],
   teleMode:false, teleTargets:[], teleUsed:{w:false,b:false},
   blast:{w:false,b:false}, blastMode:false, hover:null, fx:[],
-  brokeNow:0, domainUsed:{w:false,b:false}, swapUsed:{w:false,b:false}, expUsed:{w:false,b:false}, redFlag:false, rebirth:null, rebirths:{w:0,b:0}, busy:false, rodUses:{w:0,b:0}, shuffleUsed:{w:false,b:false}, snap:null, rewindUsed:{w:false,b:false}, illegalUses:{w:0,b:0}, spawnMode:false, pmode:null, pick:null, hint:null, pUses:{1:0,2:0}, noPowers:false, help:null, botTurns:0,
+  brokeNow:0, domainUsed:{w:false,b:false}, swapUsed:{w:false,b:false}, nukeUsed:{w:false,b:false}, freezeTurns:{w:0,b:0}, diceUsed:{w:false,b:false}, guards67:{w:false,b:false}, expUsed:{w:false,b:false}, redFlag:false, rebirth:null, rebirths:{w:0,b:0}, busy:false, rodUses:{w:0,b:0}, shuffleUsed:{w:false,b:false}, snap:null, rewindUsed:{w:false,b:false}, illegalUses:{w:0,b:0}, spawnMode:false, pmode:null, pick:null, hint:null, pUses:{1:0,2:0}, noPowers:false, help:null, botTurns:0,
   botTimer:null, bubbleTimer:null, fxTimer:null, ratingDelta:null
 };
 const pOf = col => S.colors[1]===col ? 1 : 2;
@@ -360,7 +378,7 @@ function startMatch(){
   S.over=false; S.result=null; S.inCheck=false;
   S.teleMode=false; S.teleTargets=[]; S.teleUsed={w:false,b:false};
   S.blast={w:false,b:false}; S.blastMode=false; S.hover=null; S.fx=[];
-  S.brokeNow=0; S.domainUsed={w:false,b:false}; S.swapUsed={w:false,b:false}; S.expUsed={w:false,b:false}; S.redFlag=false; S.rebirth=null; S.rebirths={w:0,b:0}; S.busy=false; S.rodUses={w:0,b:0}; S.shuffleUsed={w:false,b:false}; S.snap=null; S.rewindUsed={w:false,b:false}; S.illegalUses={w:0,b:0}; S.spawnMode=false; S.pmode=null; S.pick=null; S.hint=null; S.pUses={1:0,2:0};  S.help=null; S.botTurns=0; S.ratingDelta=null;
+  S.brokeNow=0; S.domainUsed={w:false,b:false}; S.swapUsed={w:false,b:false}; S.nukeUsed={w:false,b:false}; S.freezeTurns={w:0,b:0}; S.diceUsed={w:false,b:false}; S.guards67={w:(upOf('w')==='guards67'), b:(upOf('b')==='guards67' || (S.type==='bot' && S.bot==='karim'))}; S.expUsed={w:false,b:false}; S.redFlag=false; S.rebirth=null; S.rebirths={w:0,b:0}; S.busy=false; S.rodUses={w:0,b:0}; S.shuffleUsed={w:false,b:false}; S.snap=null; S.rewindUsed={w:false,b:false}; S.illegalUses={w:0,b:0}; S.spawnMode=false; S.pmode=null; S.pick=null; S.hint=null; S.pUses={1:0,2:0};  S.help=null; S.botTurns=0; S.ratingDelta=null;
   S.log.push(`Match ${S.matchNo}: ${MODES[S.mode].name}${S.ranked?' (ranked)':''}`);
   afterTurn();
 }
@@ -375,6 +393,20 @@ function afterTurn(){
   S.sel=null; S.targets=[];
   if(!S.legal.length){
     if(S.inCheck){
+      if(S.guards67 && S.guards67[col] && S.last){
+        S.guards67[col] = false;
+        const lr = S.last.tr, lc = S.last.tc;
+        if(lr !== undefined && lc !== undefined && S.board[lr][lc] && S.board[lr][lc].t !== 'K'){
+          S.board[lr][lc] = null;
+          S.fx = [{r:lr, c:lc, k:'nuke'}];
+          S.log.push(`🛡 67 BRAINROT GUARDS killed the checkmating piece at ${sqName(lr,lc)}!`);
+          if(S.type==='bot' && S.bot==='karim') say('guard67');
+          S.inCheck = inCheck(S.board, col);
+          S.legal = legalMoves(S.board, col);
+          render();
+          return;
+        }
+      }
       if(upOf(col)==='king' && !S.teleUsed[col]){
         const ts = teleportSquares(S.board,col);
         if(ts.length){ S.teleMode=true; S.teleTargets=ts; render(); return; }
@@ -472,6 +504,7 @@ function playMove(mv){
   countBroke(col, before);
   S.last = mv;
   S.log.push(`${S.players[pOf(col)].name}: ${note}`);
+  if(S.freezeTurns && S.freezeTurns[col] > 0) S.freezeTurns[col]--;
   S.turn = other(col);
   if(cap && cap.t==='P' && cap.c!=='n' && !isBotSeat(cap.c) && startRebirth(cap.c, mv.tr, mv.tc)){
     S.turn = cap.c;
@@ -583,6 +616,11 @@ function botTurn(){
     const mv = botPick(S.board, col, {...cfg, loose:false});
     if(mv){ if(Math.random()<0.3) say('ok'); playMove(mv); }
     return;
+  }
+  if(S.bot==='karim'){
+    if(!S.nukeUsed[col] && S.botTurns>=3 && Math.random()<0.4 && karimNuke(col)) return;
+    if(S.botTurns>=4 && S.freezeTurns[other(col)]===0 && Math.random()<0.25 && karimFreeze(col)) return;
+    if(!S.diceUsed[col] && S.botTurns>=5 && Math.random()<0.35 && karimDiceOfDoom(col)) return;
   }
   if(S.bot==='sukuna' && !S.domainUsed[col]){
     let best=-1, bestN=0;
@@ -975,6 +1013,68 @@ function helpText(){
   t += `<br><span class="muted small">This looks two moves ahead. It is a guide, not a guarantee.</span>`;
   return t;
 }
+
+function karimNuke(col){
+  if(S.nukeUsed[col]) return false;
+  const opp = other(col);
+  const targets = [];
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const p = S.board[r][c];
+    if(p && p.c===opp && p.t!=='K') targets.push({r,c,v:VAL[p.t]});
+  }
+  if(!targets.length) return false;
+  targets.sort((a,b) => b.v - a.v);
+  const t = targets[0];
+  S.nukeUsed[col] = true;
+  S.board[t.r][t.c] = null;
+  S.fx = [{r:t.r, c:t.c, k:'nuke'}];
+  say('nuke');
+  S.log.push(`☢ Karim nuked ${sqName(t.r,t.c)}!`);
+  S.turn = other(col);
+  afterTurn();
+  return true;
+}
+
+function karimFreeze(col){
+  const opp = other(col);
+  if(S.freezeTurns[opp] > 0) return false;
+  S.freezeTurns[opp] = 1;
+  say('freeze');
+  S.log.push(`❄ ${BOTS[S.bot] ? BOTS[S.bot].name : 'Player'} froze the King for 1 move!`);
+  S.turn = other(col);
+  afterTurn();
+  return true;
+}
+
+function karimDiceOfDoom(col){
+  if(S.diceUsed[col]) return false;
+  S.diceUsed[col] = true;
+  const opp = other(col);
+  const roll = Math.floor(Math.random() * 6) + 1;
+  const targets = [];
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const p = S.board[r][c];
+    if(p && p.c===opp && p.t!=='K') targets.push({r,c});
+  }
+  for(let i=targets.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [targets[i], targets[j]] = [targets[j], targets[i]];
+  }
+  const killCount = Math.min(roll, targets.length);
+  const fx = [];
+  for(let i=0;i<killCount;i++){
+    const t = targets[i];
+    S.board[t.r][t.c] = null;
+    fx.push({r:t.r, c:t.c, k:'nuke'});
+  }
+  S.fx = fx;
+  say('dice');
+  S.log.push(`🎲 Dice of Doom rolled ${roll}! ${killCount} piece(s) destroyed.`);
+  S.turn = other(col);
+  afterTurn();
+  return true;
+}
+
 function domainExpansion(){
   const col=S.turn, b=clone(S.board);
   S.expUsed[col]=true;
@@ -1049,13 +1149,15 @@ function renderBoard(){
       if(pr && pr.tr===r && pr.tc===c) cls.push('pred-to');
     }
     const fx = S.fx.find(f => f.r===r && f.c===c);
-    if(fx){ cls.push('fx'); if(fx.k==='laser') cls.push('laser'); }
-    let inner='';
+    if(fx){ cls.push('fx'); if(fx.k==='laser') cls.push('laser'); if(fx.k==='nuke') cls.push('nuke'); }
+    if(p && p.t==='K' && S.freezeTurns && S.freezeTurns[p.c] > 0) cls.push('frozen');
+    let inner='<span class="num67">67</span>';
     if(c===0) inner += `<span class="coord k">${8-r}</span>`;
     if(r===7) inner += `<span class="coord f">${'abcdefgh'[c]}</span>`;
     if(p){
       const up = p.c!=='n' && UPG[upOf(p.c)] && UPG[upOf(p.c)].type===p.t ? '<span class="up">✦</span>' : '';
-      inner += `<span class="pc ${p.c}">${pieceSVG(p.t,p.c)}${up}</span>`;
+      const g67 = p.t==='K' && S.guards67 && S.guards67[p.c] ? '<span class="guard67">67</span>' : '';
+      inner += `<span class="pc ${p.c}">${pieceSVG(p.t,p.c)}${up}${g67}</span>`;
     }
     html += `<div class="${cls.join(' ')}" data-r="${r}" data-c="${c}">${inner}</div>`;
   }
